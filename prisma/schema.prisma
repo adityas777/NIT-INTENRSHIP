@@ -1,0 +1,96 @@
+// Prisma schema for multi-tenant task management system
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[]
+  tasks Task[]
+
+  @@map("organizations")
+}
+
+model User {
+  id             String   @id @default(uuid())
+  email          String   @unique
+  password       String
+  role           Role     @default(MEMBER)
+  refreshToken   String?  // hashed refresh token stored for rotation
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  tasks    Task[]     @relation("TaskCreator")
+  taskLogs TaskLog[]  @relation("LogPerformer")
+
+  @@index([organizationId])
+  @@map("users")
+}
+
+model Task {
+  id          String     @id @default(uuid())
+  title       String
+  description String?
+  status      TaskStatus @default(TODO)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  createdById    String
+  createdBy      User         @relation("TaskCreator", fields: [createdById], references: [id], onDelete: Cascade)
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  logs TaskLog[]
+
+  @@index([organizationId])
+  @@index([createdById])
+  @@map("tasks")
+}
+
+model TaskLog {
+  id          String    @id @default(uuid())
+  action      LogAction
+  metadata    Json?     // optional extra info (e.g. changed fields)
+  timestamp   DateTime  @default(now())
+
+  taskId      String
+  task        Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  performedById String
+  performedBy   User   @relation("LogPerformer", fields: [performedById], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+  @@map("task_logs")
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum LogAction {
+  CREATED
+  UPDATED
+  DELETED
+}
